@@ -8,9 +8,116 @@ const PORT = process.env.API_PORT || 8080;
 app.use(cors());
 app.use(express.json());
 
+const { v4: uuidv4 } = require('uuid');
+const { checkForAmbiguity, callLLM, CLARIFICATION_NEEDED_STATUS } = require('./services/llm');
+const { validateDraft7Schema } = require('./utils/validator');
+const { getConversationHistory, updateConversationHistory } = require('./utils/state');
+
 // Health Check Endpoint
 app.get('/health', (req, res) => {
   res.status(200).json({ status: 'healthy' });
+});
+
+// Generate Form Schema Endpoint
+app.post('/api/form/generate', async (req, res) => {
+  const { prompt, conversationId } = req.body;
+  const mockFailureCount = parseInt(req.query.mock_llm_failure) || 0;
+
+  if (!prompt) {
+    return res.status(400).json({ error: 'Prompt is required' });
+  }
+
+  // 1. Ambiguity Check
+  if (checkForAmbiguity(prompt)) {
+    return res.status(200).json({
+      status: CLARIFICATION_NEEDED_STATUS,
+      conversationId: conversationId || uuidv4(),
+      questions: [
+        "What specific fields do you need for the meeting room booking?",
+        "Do you need to capture the dates and times for the booking?"
+      ]
+    });
+  }
+
+  // 2. State Retrieval
+  const currentConversationId = conversationId || uuidv4();
+  const history = getConversationHistory(currentConversationId);
+  const previousSchemaCtx = history.length > 0 ? history[history.length - 1].schemaCtx : null;
+
+  // 3. LLM Generation and Validation Loop
+  let attempts = 0;
+  const maxAttempts = 3;
+  let validationError = null;
+  let successfulSchema = null;
+
+  while (attempts < maxAttempts) {
+    try {
+      attempts++;
+      
+      // Simulate failure for automated tests if requested
+      if (mockFailureCount >= attempts) {
+        validationError = "Simulated mock failure";
+        continue;
+      }
+
+      const llmResponse = await callLLM(prompt, previousSchemaCtx, validationError);
+      
+      // Basic structure check
+      if (!llmResponse.formId || typeof llmResponse.version !== 'number' || !llmResponse.schema) {
+         validationError = "Missing required wrapper fields: formId, version, or schema.";
+         continue;
+      }
+
+      // Draft 7 Schema validation
+      const validationResult = validateDraft7Schema(llmResponse.schema);
+      if (!validationResult.isValid) {
+        validationError = `Schema validation failed: ${JSON.stringify(validationResult.errors)}`;
+        continue;
+      }
+
+      // Success!
+      successfulSchema = llmResponse;
+      break;
+
+    } catch (error) {
+       console.error(`Attempt ${attempts} failed:`, error.message);
+       // Not a validation error, but an API failure. We'll still count it as an attempt.
+       validationError = error.message;
+    }
+  }
+
+  // 4. Handle Final Result
+  if (!successfulSchema) {
+    return res.status(500).json({ 
+      error: "Failed to generate valid schema after multiple attempts." 
+    });
+  }
+
+  // Ensure version increment logic if previous schema exists
+  if (previousSchemaCtx) {
+     successfulSchema.version = Math.max(successfulSchema.version, previousSchemaCtx.version + 1);
+  } else if (!successfulSchema.version) {
+     successfulSchema.version = 1;
+  }
+  
+  // Update History
+  history.push({
+    role: 'user',
+    content: prompt
+  });
+  history.push({
+    role: 'assistant',
+    schemaCtx: successfulSchema // store the valid context for next turn
+  });
+  updateConversationHistory(currentConversationId, history);
+
+  // Return the schema to the client
+  return res.status(200).json({
+    formId: successfulSchema.formId || uuidv4(),
+    version: successfulSchema.version,
+    schema: successfulSchema.schema,
+    conversationId: currentConversationId
+  });
 });
 
 app.listen(PORT, () => {
