@@ -6,9 +6,10 @@ import { FileText } from 'lucide-react';
 
 interface FormRendererProps {
   schema: RJSFSchema | null;
+  onDataChange: (data: any) => void;
 }
 
-const FormRenderer: React.FC<FormRendererProps> = ({ schema }) => {
+const FormRenderer: React.FC<FormRendererProps> = ({ schema, onDataChange }) => {
   if (!schema) {
     return (
       <div className="pane" data-testid="form-renderer-pane">
@@ -27,25 +28,27 @@ const FormRenderer: React.FC<FormRendererProps> = ({ schema }) => {
 
   // Custom Field Template to handle x-show-when
   const CustomFieldTemplate = (props: FieldProps) => {
-    const { id, children, schema: fieldSchema, formData, registry } = props;
+    const { id, children, schema: fieldSchema, formContext } = props;
     
     // Check for x-show-when
     const showWhen = (fieldSchema as any)['x-show-when'];
     
     if (showWhen) {
       const { field, equals } = showWhen;
-      // We need to look up the value of 'field' in the global formData
-      // RJSF provides 'rootSchema' and we can try to find the value in the form context or state
-      // For simplicity in this implementation, we'll assume the field is in the same level or root
-      const fieldValue = props.formContext?.formData?.[field];
+      const fieldValue = formContext?.formData?.[field];
       
       if (fieldValue !== equals) {
         return null; // Don't render if condition not met
       }
     }
 
+    const fieldName = id.replace('root_', '');
+
     return (
-      <div className="form-group" data-testid={`field-container-${id.replace('root_', '')}`}>
+      <div 
+        className="form-group" 
+        data-testid={`field-${fieldName}`}
+      >
         {children}
       </div>
     );
@@ -71,9 +74,9 @@ const FormRenderer: React.FC<FormRendererProps> = ({ schema }) => {
             schema={schema}
             uiSchema={uiSchema}
             validator={validator}
-            onChange={(e) => {}}
+            onChange={(e) => onDataChange(e.formData)}
             onSubmit={(e) => console.log('submitted', e.formData)}
-            formContext={{ formData: (window as any).currentFormData }} // Hacky way to pass formData to template
+            formContext={{ formData: (window as any).currentFormData }} // Still using window for immediate access in template, but updated via onDataChange
             templates={{ FieldTemplate: CustomFieldTemplate }}
           />
         </div>

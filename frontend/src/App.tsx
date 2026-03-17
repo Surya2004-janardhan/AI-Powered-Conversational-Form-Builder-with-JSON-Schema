@@ -67,6 +67,7 @@ const App: React.FC = () => {
       />
       <FormRenderer 
         schema={currentSchema} 
+        onDataChange={setFormData}
       />
     </div>
   );
