@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import ChatInterface, { Message } from './components/ChatInterface';
+import React, { useState, useCallback } from 'react';
+import ChatInterface, { type Message } from './components/ChatInterface';
 import FormRenderer from './components/FormRenderer';
 import { generateForm } from './services/api';
 import './App.css';
@@ -7,24 +7,22 @@ import './App.css';
 const App: React.FC = () => {
   const [messages, setMessages] = useState<Message[]>([]);
   const [currentSchema, setCurrentSchema] = useState<any>(null);
+  const [previousSchema, setPreviousSchema] = useState<any>(null);
   const [conversationId, setConversationId] = useState<string | undefined>(undefined);
   const [isLoading, setIsLoading] = useState(false);
   const [formData, setFormData] = useState<any>({});
+  const [error, setError] = useState<string | null>(null);
 
-  // Synchronize state with "window" for the custom template (temporary simple solution)
-  useEffect(() => {
-    (window as any).currentFormData = formData;
-  }, [formData]);
-
-  const handleSendMessage = async (text: string) => {
-    // Add user message
+  const handleSendMessage = useCallback(async (text: string) => {
+    // Add user message immediately
     const userMsg: Message = { role: 'user', content: text };
     setMessages(prev => [...prev, userMsg]);
     setIsLoading(true);
+    setError(null);
 
     try {
       const response = await generateForm(text, conversationId);
-      
+
       if (!conversationId) {
         setConversationId(response.conversationId);
       }
@@ -38,35 +36,49 @@ const App: React.FC = () => {
         };
         setMessages(prev => [...prev, assistantMsg]);
       } else if (response.schema) {
+        // Track previous schema before updating to support diff in Phase 7
+        setPreviousSchema(currentSchema);
+        // Update schema state – FormRenderer auto re-renders on this change
         setCurrentSchema(response.schema);
+        // Reset form data for new schema
+        setFormData({});
+
         const assistantMsg: Message = {
           role: 'assistant',
-          content: response.version > 1 
-            ? `I've updated the form for you (Version ${response.version}).` 
-            : "I've generated a new form for you! Check it out in the preview pane."
+          content: response.version > 1
+            ? `✅ Form updated to Version ${response.version}. Check the live preview!`
+            : "✅ Form generated! Check the live preview on the right."
         };
         setMessages(prev => [...prev, assistantMsg]);
       }
-    } catch (error: any) {
+    } catch (err: any) {
+      const errMessage = err.message || 'An unexpected error occurred.';
+      setError(errMessage);
       const errorMsg: Message = {
         role: 'assistant',
-        content: `Error: ${error.message}`
+        content: `❌ ${errMessage}`,
+        isError: true
       };
       setMessages(prev => [...prev, errorMsg]);
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [conversationId, currentSchema]);
 
   return (
     <div className="app-container">
-      <ChatInterface 
-        messages={messages} 
-        onSendMessage={handleSendMessage} 
-        isLoading={isLoading} 
+      <ChatInterface
+        messages={messages}
+        onSendMessage={handleSendMessage}
+        isLoading={isLoading}
+        error={error}
+        onDismissError={() => setError(null)}
       />
-      <FormRenderer 
-        schema={currentSchema} 
+      <FormRenderer
+        schema={currentSchema}
+        previousSchema={previousSchema}
+        isLoading={isLoading}
+        formData={formData}
         onDataChange={setFormData}
       />
     </div>
