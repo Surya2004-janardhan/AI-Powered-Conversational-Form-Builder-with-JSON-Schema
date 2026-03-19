@@ -2,8 +2,9 @@ import React, { useState, useEffect } from 'react';
 import Form from '@rjsf/core';
 import { type RJSFSchema, type UiSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
-import { FileText, ChevronDown, ChevronUp } from 'lucide-react';
+import { FileText, ChevronDown, ChevronUp, Package } from 'lucide-react';
 import SchemaDiffPanel from './SchemaDiffPanel';
+import ExportPanel from './ExportPanel';
 
 interface FormRendererProps {
   schema: RJSFSchema | null;
@@ -27,6 +28,7 @@ const FormSkeleton: React.FC = () => (
 
 /**
  * Custom FieldTemplate that handles the x-show-when conditional extension.
+ * Uses formData from formContext (React state), not window globals.
  */
 const ConditionalFieldTemplate = (props: any) => {
   const { id, children, schema: fieldSchema, formContext } = props;
@@ -57,6 +59,7 @@ const FormRenderer: React.FC<FormRendererProps> = ({
 }) => {
   const [schemaVersion, setSchemaVersion] = useState(0);
   const [showDiff, setShowDiff] = useState(false);
+  const [showExport, setShowExport] = useState(false);
   const hasDiff = previousSchema !== null && schema !== null;
 
   // Re-mount RJSF form whenever schema changes to ensure clean state
@@ -107,11 +110,26 @@ const FormRenderer: React.FC<FormRendererProps> = ({
               Changes
             </button>
           )}
+          {schema && (
+            <button
+              className="header-action-btn"
+              onClick={() => setShowExport(v => !v)}
+              aria-expanded={showExport}
+              data-testid="export-toggle"
+            >
+              <Package size={14} />
+              Export
+            </button>
+          )}
         </div>
       </div>
 
       {hasDiff && showDiff && (
         <SchemaDiffPanel previousSchema={previousSchema} currentSchema={schema} />
+      )}
+
+      {schema && showExport && (
+        <ExportPanel schema={schema} />
       )}
 
       <div className="form-content">
