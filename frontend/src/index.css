@@ -11,6 +11,14 @@
   --glass: rgba(30, 41, 59, 0.7);
   --glass-border: rgba(255, 255, 255, 0.1);
   --radius: 12px;
+
+  /* Diff colours */
+  --diff-added: #22c55e;
+  --diff-added-bg: rgba(34, 197, 94, 0.1);
+  --diff-removed: #ef4444;
+  --diff-removed-bg: rgba(239, 68, 68, 0.1);
+  --diff-modified: #f59e0b;
+  --diff-modified-bg: rgba(245, 158, 11, 0.1);
 }
 
 * {
@@ -66,6 +74,12 @@ body {
   justify-content: space-between;
   gap: 0.75rem;
   flex-shrink: 0;
+}
+
+.pane-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
 }
 
 .pane-title {
@@ -141,8 +155,8 @@ body {
 }
 
 .message.assistant.error {
-  border-color: #ef4444;
-  background: rgba(239, 68, 68, 0.1);
+  border-color: var(--diff-removed);
+  background: var(--diff-removed-bg);
 }
 
 .message-meta {
@@ -444,6 +458,100 @@ input:focus, textarea:focus, select:focus {
 .empty-hint {
   font-size: 0.78rem;
   opacity: 0.7;
+}
+
+/* ─── Header Action Buttons ─────────────────────────────── */
+.header-action-btn {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  background: rgba(99, 102, 241, 0.1);
+  border: 1px solid rgba(99, 102, 241, 0.3);
+  color: #818cf8;
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 0.78rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.2s, border-color 0.2s;
+}
+
+.header-action-btn:hover {
+  background: rgba(99, 102, 241, 0.2);
+  border-color: rgba(99, 102, 241, 0.6);
+}
+
+/* ─── Schema Diff Panel ──────────────────────────────────── */
+.diff-panel {
+  padding: 0.75rem 1.5rem;
+  border-bottom: 1px solid var(--border);
+  background: rgba(15, 23, 42, 0.4);
+  flex-shrink: 0;
+  max-height: 180px;
+  overflow-y: auto;
+  animation: slideIn 0.2s ease;
+}
+
+.diff-no-changes {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.diff-summary {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.6rem;
+}
+
+.diff-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.diff-badge-added   { background: var(--diff-added-bg);    color: var(--diff-added); }
+.diff-badge-removed { background: var(--diff-removed-bg);  color: var(--diff-removed); }
+.diff-badge-modified{ background: var(--diff-modified-bg); color: var(--diff-modified); }
+
+.diff-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.diff-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.82rem;
+  padding: 4px 8px;
+  border-radius: 6px;
+}
+
+.diff-item-added   { color: var(--diff-added);    background: var(--diff-added-bg); }
+.diff-item-removed { color: var(--diff-removed);  background: var(--diff-removed-bg); }
+.diff-item-modified{ color: var(--diff-modified); background: var(--diff-modified-bg); }
+
+.diff-icon { flex-shrink: 0; }
+
+.diff-key {
+  font-family: 'Courier New', monospace;
+  font-weight: 600;
+  flex: 1;
+}
+
+.diff-type {
+  font-size: 0.72rem;
+  opacity: 0.75;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  padding: 1px 5px;
 }
 
 /* ─── Dot animations ────────────────────────────────────── */

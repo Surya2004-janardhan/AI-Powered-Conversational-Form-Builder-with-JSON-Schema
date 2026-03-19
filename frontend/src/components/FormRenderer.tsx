@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import Form from '@rjsf/core';
 import { type RJSFSchema, type UiSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
-import { FileText } from 'lucide-react';
+import { FileText, ChevronDown, ChevronUp } from 'lucide-react';
+import SchemaDiffPanel from './SchemaDiffPanel';
 
 interface FormRendererProps {
   schema: RJSFSchema | null;
@@ -49,16 +50,20 @@ const ConditionalFieldTemplate = (props: any) => {
 
 const FormRenderer: React.FC<FormRendererProps> = ({
   schema,
+  previousSchema,
   isLoading,
   formData,
   onDataChange
 }) => {
   const [schemaVersion, setSchemaVersion] = useState(0);
+  const [showDiff, setShowDiff] = useState(false);
+  const hasDiff = previousSchema !== null && schema !== null;
 
   // Re-mount RJSF form whenever schema changes to ensure clean state
   useEffect(() => {
     if (schema) {
       setSchemaVersion(v => v + 1);
+      if (previousSchema) setShowDiff(true);
     }
   }, [schema]);
 
@@ -90,7 +95,24 @@ const FormRenderer: React.FC<FormRendererProps> = ({
     <div className="pane" data-testid="form-renderer-pane">
       <div className="pane-header">
         <h2 className="pane-title">Live Preview</h2>
+        <div className="pane-header-actions">
+          {hasDiff && (
+            <button
+              className="header-action-btn"
+              onClick={() => setShowDiff(v => !v)}
+              aria-expanded={showDiff}
+              data-testid="diff-toggle"
+            >
+              {showDiff ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+              Changes
+            </button>
+          )}
+        </div>
       </div>
+
+      {hasDiff && showDiff && (
+        <SchemaDiffPanel previousSchema={previousSchema} currentSchema={schema} />
+      )}
 
       <div className="form-content">
         {isLoading && !schema && <FormSkeleton />}
