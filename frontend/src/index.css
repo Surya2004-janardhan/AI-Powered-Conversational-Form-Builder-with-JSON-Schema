@@ -324,8 +324,19 @@ body {
   background: var(--bg-card);
   padding: 2rem 2.5rem;
   border-radius: var(--radius);
-  border: 1px solid var(--border);
+  border: none;
   transition: opacity 0.3s ease;
+}
+
+fieldset {
+  border: none;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+legend {
+  display: none;
 }
 
 .form-card-fading {
@@ -386,6 +397,7 @@ body {
   margin-bottom: 1.25rem;
 }
 
+label,
 .control-label {
   display: block;
   margin-bottom: 0.4rem;
@@ -417,6 +429,18 @@ input:focus, textarea:focus, select:focus {
   box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15);
 }
 
+.required-marker {
+  color: var(--diff-removed);
+  margin-left: 4px;
+}
+
+/* Ensure RJSF internal divs don't add unwanted borders */
+.form-group > div {
+  border: none !important;
+  padding: 0 !important;
+  background: transparent !important;
+}
+
 .btn-info {
   background: var(--primary);
   color: white;
@@ -428,12 +452,14 @@ input:focus, textarea:focus, select:focus {
   cursor: pointer;
   width: 100%;
   margin-top: 1rem;
-  transition: background 0.2s, transform 0.15s;
+  transition: all 0.2s;
+  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.3);
 }
 
 .btn-info:hover {
   background: var(--primary-hover);
   transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(99, 102, 241, 0.4);
 }
 
 /* ─── Empty State ────────────────────────────────────────── */

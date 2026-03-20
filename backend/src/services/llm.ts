@@ -39,11 +39,11 @@ const formTool = {
           },
           schema: {
             type: SchemaType.OBJECT,
-            description: "A valid JSON Schema (Draft 7) object defining the form fields and rules.",
+            description: "A valid JSON Schema (Draft 7) object. CRITICAL: Every property in 'schema.properties' MUST have a 'title' string (e.g., \"Full Name\") which acts as the visible label. Without a 'title', the form will have no labels.",
           },
           uiSchema: {
             type: SchemaType.OBJECT,
-            description: "An RJSF UI Schema object for placeholders, widgets, and layout.",
+            description: "An RJSF UI Schema object. CRITICAL: Use \"ui:placeholder\" for each property to provide example text inside the input.",
           },
           questions: {
             type: SchemaType.ARRAY,
@@ -84,16 +84,17 @@ export async function callLLM(
   const chat = model.startChat();
 
   const systemInstruction = `You are a professional business analyst focusing on structured UI generation.
-Your primary goal is to provide a perfectly valid JSON Schema (Draft 7) and a corresponding RJSF UI Schema that captures all user requirements.
+Your primary goal is to provide a perfectly valid JSON Schema (Draft 7) AND a corresponding RJSF UI Schema.
+
+CRITICAL UI REQUIREMENTS:
+1. Every property in the 'schema.properties' MUST have a 'title' property. This 'title' is the EXACT label displayed to the user (e.g., { "email": { "type": "string", "title": "Email Address" } }).
+2. For EVERY field, specify a placeholder in the 'uiSchema' using "ui:placeholder" (e.g., { "email": { "ui:placeholder": "name@example.com" } }).
 
 CORE INSTRUCTIONS:
-1. ALWAYS use the 'generate_form_schema' tool to provide your final output.
-2. If the user request is vague, call the 'generate_form_schema' tool with status='clarification_needed' and prompt for more info.
-3. Every field in 'schema.properties' MUST have a 'title' (used as the field label).
-4. You MUST provide a 'uiSchema' that includes "ui:placeholder" for each field to guide the user.
-5. If modifying an existing form, evolve both 'schema' and 'uiSchema' provided in context and increment the version.
-6. Support the custom 'x-show-when' property for conditional fields in the 'schema'.
-7. If a validation error is provided, you must fix it in this turn.`;
+1. ALWAYS use the 'generate_form_schema' tool for output.
+2. If vague, use status='clarification_needed'.
+3. Support 'x-show-when' in 'schema'.
+4. If a validation error is provided, fix it.`;
 
   let userMessage = prompt;
 

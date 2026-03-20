@@ -31,7 +31,11 @@ const FormSkeleton: React.FC = () => (
  * Custom FieldTemplate that handles the x-show-when conditional extension.
  */
 const ConditionalFieldTemplate = (props: any) => {
-  const { id, children, schema: fieldSchema, formContext } = props;
+  const { id, label, children, errors, help, description, hidden, required, displayLabel, schema: fieldSchema, formContext } = props;
+
+  if (hidden) {
+    return null;
+  }
 
   const showWhen = (fieldSchema as any)['x-show-when'];
   if (showWhen) {
@@ -43,9 +47,19 @@ const ConditionalFieldTemplate = (props: any) => {
   }
 
   const fieldName = id.replace('root_', '');
+  
   return (
     <div className="form-group" data-testid={`field-${fieldName}`}>
+      {displayLabel && label && (
+        <label className="control-label" htmlFor={id}>
+          {label}
+          {required && <span className="required-marker">*</span>}
+        </label>
+      )}
+      {description}
       {children}
+      {errors}
+      {help}
     </div>
   );
 };
