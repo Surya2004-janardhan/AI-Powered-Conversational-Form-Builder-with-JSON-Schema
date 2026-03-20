@@ -67,12 +67,12 @@ export function checkForAmbiguity(prompt: string): boolean {
  * Generates a form schema using Gemini Function Calling (Tool Use).
  */
 export async function callLLM(
-  prompt: string, 
-  previousSchemaCtx: FormSchemaContext | null = null, 
+  prompt: string,
+  previousSchemaCtx: FormSchemaContext | null = null,
   validationError: string | null = null
 ): Promise<LlmResponse> {
   const model = genAI.getGenerativeModel({
-    model: "gemini-1.5-flash",
+    model: "gemini-2.5-flash",
     tools: [formTool as any]
   });
 
@@ -102,7 +102,7 @@ CORE INSTRUCTIONS:
   try {
     const result = await chat.sendMessage(`${systemInstruction}\n\nUser Prompt: ${userMessage}`);
     const response = result.response;
-    
+
     // Extract the function call from the model response
     const candidates = response.candidates;
     if (!candidates || candidates.length === 0) {
@@ -111,7 +111,7 @@ CORE INSTRUCTIONS:
 
     const parts = candidates[0].content.parts;
     const call = parts.find(p => p.functionCall);
-    
+
     if (!call || !call.functionCall) {
       const text = response.text();
       try {
