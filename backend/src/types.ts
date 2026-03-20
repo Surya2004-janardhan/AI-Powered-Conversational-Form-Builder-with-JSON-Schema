@@ -6,6 +6,7 @@ export interface FormSchemaContext {
   formId: string;
   version: number;
   schema: any; // Valid JSON Schema Draft 7 object
+  uiSchema?: any; // RJSF UI Schema
 }
 
 export interface Message {
@@ -19,6 +20,7 @@ export interface LlmResponse {
   formId?: string;
   version?: number;
   schema?: any;
+  uiSchema?: any;
   questions?: string[];
 }
 

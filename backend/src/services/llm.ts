@@ -41,6 +41,10 @@ const formTool = {
             type: SchemaType.OBJECT,
             description: "A valid JSON Schema (Draft 7) object defining the form fields and rules.",
           },
+          uiSchema: {
+            type: SchemaType.OBJECT,
+            description: "An RJSF UI Schema object for placeholders, widgets, and layout.",
+          },
           questions: {
             type: SchemaType.ARRAY,
             items: { type: SchemaType.STRING },
@@ -72,7 +76,8 @@ export async function callLLM(
   validationError: string | null = null
 ): Promise<LlmResponse> {
   const model = genAI.getGenerativeModel({
-    model: "gemini-2.0-flash-exp",
+    // we use 2.5-flash strictly to avoid errors 
+    model: "gemini-2.5-flash",
     tools: [formTool as any]
   });
 
@@ -84,9 +89,10 @@ Your primary goal is to provide a perfectly valid JSON Schema (Draft 7) that cap
 CORE INSTRUCTIONS:
 1. ALWAYS use the 'generate_form_schema' tool to provide your final output.
 2. If the user request is vague, call the 'generate_form_schema' tool with status='clarification_needed' and prompt for more info using 'questions'.
-3. If modifying an existing form, evolve the schema provided in context and increment the version.
-4. Support the custom 'x-show-when' property for conditional fields.
-5. If a validation error is provided, you must fix it in this turn.`;
+3. Every field in 'schema.properties' MUST have a 'title' (used as the field label) and a 'placeholder' (suggesting example input).
+4. If modifying an existing form, evolve the schema provided in context and increment the version.
+5. Support the custom 'x-show-when' property for conditional fields.
+6. If a validation error is provided, you must fix it in this turn.`;
 
   let userMessage = prompt;
 
