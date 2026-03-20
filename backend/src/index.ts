@@ -1,6 +1,14 @@
-const express = require('express');
-const cors = require('cors');
-require('dotenv').config();
+import express, { type Request, type Response } from 'express';
+import cors from 'cors';
+import dotenv from 'dotenv';
+import { v4 as uuidv4 } from 'uuid';
+
+import { checkForAmbiguity, callLLM, CLARIFICATION_NEEDED_STATUS } from './services/llm.js';
+import { validateDraft7Schema } from './utils/validator.js';
+import { getConversationHistory, updateConversationHistory } from './utils/state.js';
+import type { Message, FormSchemaContext } from './types.js';
+
+dotenv.config();
 
 const app = express();
 const PORT = process.env.API_PORT || 8080;
@@ -8,26 +16,21 @@ const PORT = process.env.API_PORT || 8080;
 app.use(cors());
 app.use(express.json());
 
-const { v4: uuidv4 } = require('uuid');
-const { checkForAmbiguity, callLLM, CLARIFICATION_NEEDED_STATUS } = require('./services/llm');
-const { validateDraft7Schema } = require('./utils/validator');
-const { getConversationHistory, updateConversationHistory } = require('./utils/state');
-
 // Health Check Endpoint
-app.get('/health', (req, res) => {
+app.get('/health', (req: Request, res: Response) => {
   res.status(200).json({ status: 'healthy' });
 });
 
 // Generate Form Schema Endpoint
-app.post('/api/form/generate', async (req, res) => {
+app.post('/api/form/generate', async (req: Request, res: Response) => {
   const { prompt, conversationId } = req.body;
-  const mockFailureCount = parseInt(req.query.mock_llm_failure) || 0;
+  const mockFailureCount = parseInt(req.query.mock_llm_failure as string) || 0;
 
   if (!prompt) {
     return res.status(400).json({ error: 'Prompt is required' });
   }
 
-  // 1. Ambiguity Check
+  // 1. Ambiguity Check (Hardcoded rule for Step 5)
   if (checkForAmbiguity(prompt)) {
     return res.status(200).json({
       status: CLARIFICATION_NEEDED_STATUS,
@@ -42,13 +45,14 @@ app.post('/api/form/generate', async (req, res) => {
   // 2. State Retrieval
   const currentConversationId = conversationId || uuidv4();
   const history = getConversationHistory(currentConversationId);
-  const previousSchemaCtx = history.length > 0 ? history[history.length - 1].schemaCtx : null;
+  const previousSchemaCtx: FormSchemaContext | null = history.length > 0 ? 
+    (history[history.length - 1].schemaCtx || null) : null;
 
   // 3. LLM Generation and Validation Loop
   let attempts = 0;
   const maxAttempts = 3;
-  let validationError = null;
-  let successfulSchema = null;
+  let validationError: string | null = null;
+  let successfulSchema: any = null;
 
   while (attempts < maxAttempts) {
     try {
@@ -88,9 +92,8 @@ app.post('/api/form/generate', async (req, res) => {
       successfulSchema = llmResponse;
       break;
 
-    } catch (error) {
+    } catch (error: any) {
        console.error(`Attempt ${attempts} failed:`, error.message);
-       // Not a validation error, but an API failure. We'll still count it as an attempt.
        validationError = error.message;
     }
   }
@@ -116,13 +119,17 @@ app.post('/api/form/generate', async (req, res) => {
   });
   history.push({
     role: 'assistant',
-    schemaCtx: successfulSchema // store the valid context for next turn
+    schemaCtx: {
+      formId: successfulSchema.formId,
+      version: successfulSchema.version,
+      schema: successfulSchema.schema
+    }
   });
   updateConversationHistory(currentConversationId, history);
 
   // Return the schema to the client
   return res.status(200).json({
-    formId: successfulSchema.formId || uuidv4(),
+    formId: successfulSchema.formId,
     version: successfulSchema.version,
     schema: successfulSchema.schema,
     conversationId: currentConversationId

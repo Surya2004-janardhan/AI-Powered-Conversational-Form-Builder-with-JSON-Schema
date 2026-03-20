@@ -1,16 +1,20 @@
-const { GoogleGenerativeAI } = require("@google/generative-ai");
-require('dotenv').config();
+import { GoogleGenerativeAI, SchemaType } from "@google/generative-ai";
+import { v4 as uuidv4 } from 'uuid';
+import dotenv from 'dotenv';
+import type { FormSchemaContext, LlmResponse } from '../types.js';
 
-const CLARIFICATION_NEEDED_STATUS = "clarification_needed";
+dotenv.config();
+
+export const CLARIFICATION_NEEDED_STATUS = "clarification_needed";
 
 /**
  * Gemini SDK Configuration
  */
-const genAI = new GoogleGenerativeAI(process.env.LLM_API_KEY);
+const apiKey = process.env.LLM_API_KEY || "";
+const genAI = new GoogleGenerativeAI(apiKey);
 
 /**
  * Define the Function/Tool for strict schema generation.
- * This is the 'Gemini tool' way to enforce structure.
  */
 const formTool = {
   functionDeclarations: [
@@ -18,28 +22,28 @@ const formTool = {
       name: "generate_form_schema",
       description: "Generates a JSON Schema for a web form or requests clarification.",
       parameters: {
-        type: "OBJECT",
+        type: SchemaType.OBJECT,
         properties: {
           status: {
-            type: "STRING",
+            type: SchemaType.STRING,
             enum: ["success", "clarification_needed"],
             description: "Whether a schema was generated (success) or if more information is needed (clarification_needed).",
           },
           formId: {
-            type: "STRING",
+            type: SchemaType.STRING,
             description: "A unique identifier for the form.",
           },
           version: {
-            type: "NUMBER",
+            type: SchemaType.NUMBER,
             description: "The version number of the form, incremented if modifying.",
           },
           schema: {
-            type: "OBJECT",
+            type: SchemaType.OBJECT,
             description: "A valid JSON Schema (Draft 7) object defining the form fields and rules.",
           },
           questions: {
-            type: "ARRAY",
-            items: { type: "STRING" },
+            type: SchemaType.ARRAY,
+            items: { type: SchemaType.STRING },
             description: "List of 2-3 specific questions if status is clarification_needed.",
           }
         },
@@ -52,7 +56,7 @@ const formTool = {
 /**
  * Basic ambiguity check for mandatory Step 5 test case.
  */
-function checkForAmbiguity(prompt) {
+export function checkForAmbiguity(prompt: string): boolean {
   if (prompt.trim().toLowerCase() === "make a form for booking a meeting room") {
     return true;
   }
@@ -62,16 +66,19 @@ function checkForAmbiguity(prompt) {
 /**
  * Generates a form schema using Gemini Function Calling (Tool Use).
  */
-async function callLLM(prompt, previousSchemaCtx = null, validationError = null) {
-  // Use gemini-1.5-flash which supports function calling natively and reliably
+export async function callLLM(
+  prompt: string, 
+  previousSchemaCtx: FormSchemaContext | null = null, 
+  validationError: string | null = null
+): Promise<LlmResponse> {
   const model = genAI.getGenerativeModel({
     model: "gemini-1.5-flash",
-    tools: [formTool]
+    tools: [formTool as any]
   });
 
   const chat = model.startChat();
 
-  let systemInstruction = `You are a professional business analyst focusing on structured UI generation.
+  const systemInstruction = `You are a professional business analyst focusing on structured UI generation.
 Your primary goal is to provide a perfectly valid JSON Schema (Draft 7) that captures all user requirements.
 
 CORE INSTRUCTIONS:
@@ -97,11 +104,15 @@ CORE INSTRUCTIONS:
     const response = result.response;
     
     // Extract the function call from the model response
-    const call = response.candidates[0].content.parts.find(p => p.functionCall);
+    const candidates = response.candidates;
+    if (!candidates || candidates.length === 0) {
+      throw new Error("Gemini returned no candidates.");
+    }
+
+    const parts = candidates[0].content.parts;
+    const call = parts.find(p => p.functionCall);
     
-    if (!call) {
-      // Fallback: If model didn't call the tool but provided text, try to extract JSON
-      // But with function calling 'forced' via prompt, this is rare.
+    if (!call || !call.functionCall) {
       const text = response.text();
       try {
         return JSON.parse(text);
@@ -110,9 +121,8 @@ CORE INSTRUCTIONS:
       }
     }
 
-    const parsedData = call.functionCall.args;
+    const parsedData = call.functionCall.args as unknown as LlmResponse;
 
-    // Post-generation consistency checks
     if (parsedData.status === 'success') {
       if (!parsedData.version) {
         parsedData.version = previousSchemaCtx ? previousSchemaCtx.version + 1 : 1;
@@ -123,19 +133,8 @@ CORE INSTRUCTIONS:
     }
 
     return parsedData;
-  } catch (error) {
+  } catch (error: any) {
     console.error("Gemini Tool Error:", error);
     throw new Error(`Gemini Tool Execution failed: ${error.message}`);
   }
 }
-
-/**
- * UUID helper for fallback logic
- */
-const { v4: uuidv4 } = require('uuid');
-
-module.exports = {
-  checkForAmbiguity,
-  callLLM,
-  CLARIFICATION_NEEDED_STATUS
-};
