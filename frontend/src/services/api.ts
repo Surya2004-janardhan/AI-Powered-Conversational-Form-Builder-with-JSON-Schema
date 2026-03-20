@@ -4,6 +4,7 @@ export interface GenerateFormResponse {
   formId: string;
   version: number;
   schema: any;
+  uiSchema?: any;
   conversationId: string;
   status?: string;
   questions?: string[];

@@ -8,6 +8,7 @@ import ExportPanel from './ExportPanel';
 
 interface FormRendererProps {
   schema: RJSFSchema | null;
+  uiSchema?: UiSchema;
   previousSchema: RJSFSchema | null;
   isLoading: boolean;
   formData: any;
@@ -28,7 +29,6 @@ const FormSkeleton: React.FC = () => (
 
 /**
  * Custom FieldTemplate that handles the x-show-when conditional extension.
- * Uses formData from formContext (React state), not window globals.
  */
 const ConditionalFieldTemplate = (props: any) => {
   const { id, children, schema: fieldSchema, formContext } = props;
@@ -52,6 +52,7 @@ const ConditionalFieldTemplate = (props: any) => {
 
 const FormRenderer: React.FC<FormRendererProps> = ({
   schema,
+  uiSchema: generatedUiSchema,
   previousSchema,
   isLoading,
   formData,
@@ -70,11 +71,17 @@ const FormRenderer: React.FC<FormRendererProps> = ({
     }
   }, [schema]);
 
-  const uiSchema: UiSchema = {
+  const defaultUiSchema: UiSchema = {
     "ui:submitButtonOptions": {
       "props": { "className": "btn-info" },
       "submitText": "Submit Form"
     }
+  };
+
+  // Merge default UI schema with LLM-generated UI schema
+  const mergedUiSchema: UiSchema = {
+    ...defaultUiSchema,
+    ...generatedUiSchema
   };
 
   if (!schema && !isLoading) {
@@ -140,7 +147,7 @@ const FormRenderer: React.FC<FormRendererProps> = ({
             <Form
               key={schemaVersion}
               schema={schema}
-              uiSchema={uiSchema}
+              uiSchema={mergedUiSchema}
               validator={validator}
               formData={formData}
               onChange={(e) => onDataChange(e.formData)}

@@ -45,7 +45,7 @@ app.post('/api/form/generate', async (req: Request, res: Response) => {
   // 2. State Retrieval
   const currentConversationId = conversationId || uuidv4();
   const history = getConversationHistory(currentConversationId);
-  const previousSchemaCtx: FormSchemaContext | null = history.length > 0 ? 
+  const previousSchemaCtx: FormSchemaContext | null = history.length > 0 ?
     (history[history.length - 1].schemaCtx || null) : null;
 
   // 3. LLM Generation and Validation Loop
@@ -57,7 +57,7 @@ app.post('/api/form/generate', async (req: Request, res: Response) => {
   while (attempts < maxAttempts) {
     try {
       attempts++;
-      
+
       // Simulate failure for automated tests if requested
       if (mockFailureCount >= attempts) {
         validationError = "Simulated mock failure";
@@ -65,7 +65,7 @@ app.post('/api/form/generate', async (req: Request, res: Response) => {
       }
 
       const llmResponse = await callLLM(prompt, previousSchemaCtx, validationError);
-      
+
       // Handle LLM-driven clarification
       if (llmResponse.status === CLARIFICATION_NEEDED_STATUS) {
         return res.status(200).json({
@@ -77,8 +77,8 @@ app.post('/api/form/generate', async (req: Request, res: Response) => {
 
       // Basic structure check
       if (!llmResponse.formId || typeof llmResponse.version !== 'number' || !llmResponse.schema) {
-         validationError = "Missing required wrapper fields: formId, version, or schema.";
-         continue;
+        validationError = "Missing required wrapper fields: formId, version, or schema.";
+        continue;
       }
 
       // Draft 7 Schema validation
@@ -93,25 +93,25 @@ app.post('/api/form/generate', async (req: Request, res: Response) => {
       break;
 
     } catch (error: any) {
-       console.error(`Attempt ${attempts} failed:`, error.message);
-       validationError = error.message;
+      console.error(`Attempt ${attempts} failed:`, error.message);
+      validationError = error.message;
     }
   }
 
   // 4. Handle Final Result
   if (!successfulSchema) {
-    return res.status(500).json({ 
-      error: "Failed to generate valid schema after multiple attempts." 
+    return res.status(500).json({
+      error: "Failed to generate valid schema after multiple attempts."
     });
   }
 
   // Ensure version increment logic if previous schema exists
   if (previousSchemaCtx) {
-     successfulSchema.version = Math.max(successfulSchema.version, previousSchemaCtx.version + 1);
+    successfulSchema.version = Math.max(successfulSchema.version, previousSchemaCtx.version + 1);
   } else if (!successfulSchema.version) {
-     successfulSchema.version = 1;
+    successfulSchema.version = 1;
   }
-  
+
   // Update History
   history.push({
     role: 'user',
@@ -122,7 +122,8 @@ app.post('/api/form/generate', async (req: Request, res: Response) => {
     schemaCtx: {
       formId: successfulSchema.formId,
       version: successfulSchema.version,
-      schema: successfulSchema.schema
+      schema: successfulSchema.schema,
+      uiSchema: successfulSchema.uiSchema
     }
   });
   updateConversationHistory(currentConversationId, history);
@@ -132,6 +133,7 @@ app.post('/api/form/generate', async (req: Request, res: Response) => {
     formId: successfulSchema.formId,
     version: successfulSchema.version,
     schema: successfulSchema.schema,
+    uiSchema: successfulSchema.uiSchema,
     conversationId: currentConversationId
   });
 });

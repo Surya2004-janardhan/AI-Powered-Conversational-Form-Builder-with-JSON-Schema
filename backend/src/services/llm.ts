@@ -84,21 +84,22 @@ export async function callLLM(
   const chat = model.startChat();
 
   const systemInstruction = `You are a professional business analyst focusing on structured UI generation.
-Your primary goal is to provide a perfectly valid JSON Schema (Draft 7) that captures all user requirements.
+Your primary goal is to provide a perfectly valid JSON Schema (Draft 7) and a corresponding RJSF UI Schema that captures all user requirements.
 
 CORE INSTRUCTIONS:
 1. ALWAYS use the 'generate_form_schema' tool to provide your final output.
-2. If the user request is vague, call the 'generate_form_schema' tool with status='clarification_needed' and prompt for more info using 'questions'.
-3. Every field in 'schema.properties' MUST have a 'title' (used as the field label) and a 'placeholder' (suggesting example input).
-4. If modifying an existing form, evolve the schema provided in context and increment the version.
-5. Support the custom 'x-show-when' property for conditional fields.
-6. If a validation error is provided, you must fix it in this turn.`;
+2. If the user request is vague, call the 'generate_form_schema' tool with status='clarification_needed' and prompt for more info.
+3. Every field in 'schema.properties' MUST have a 'title' (used as the field label).
+4. You MUST provide a 'uiSchema' that includes "ui:placeholder" for each field to guide the user.
+5. If modifying an existing form, evolve both 'schema' and 'uiSchema' provided in context and increment the version.
+6. Support the custom 'x-show-when' property for conditional fields in the 'schema'.
+7. If a validation error is provided, you must fix it in this turn.`;
 
   let userMessage = prompt;
 
   if (previousSchemaCtx) {
-    userMessage += `\n\n[CONTEXT: Previous Schema Version ${previousSchemaCtx.version}]\n${JSON.stringify(previousSchemaCtx.schema, null, 2)}`;
-    userMessage += `\n\nTASK: Modify the above schema and set version to ${previousSchemaCtx.version + 1}.`;
+    userMessage += `\n\n[CONTEXT: Previous Schema Version ${previousSchemaCtx.version}]\nSchema: ${JSON.stringify(previousSchemaCtx.schema, null, 2)}\nUI Schema: ${JSON.stringify(previousSchemaCtx.uiSchema || {}, null, 2)}`;
+    userMessage += `\n\nTASK: Modify the above schema and UI schema, and set version to ${previousSchemaCtx.version + 1}.`;
   }
 
   if (validationError) {

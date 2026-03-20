@@ -7,6 +7,7 @@ import './App.css';
 const App: React.FC = () => {
   const [messages, setMessages] = useState<Message[]>([]);
   const [currentSchema, setCurrentSchema] = useState<any>(null);
+  const [currentUiSchema, setCurrentUiSchema] = useState<any>(null);
   const [previousSchema, setPreviousSchema] = useState<any>(null);
   const [conversationId, setConversationId] = useState<string | undefined>(undefined);
   const [isLoading, setIsLoading] = useState(false);
@@ -36,10 +37,13 @@ const App: React.FC = () => {
         };
         setMessages(prev => [...prev, assistantMsg]);
       } else if (response.schema) {
-        // Track previous schema before updating to support diff in Phase 7
+        // Track previous state for diffing
         setPreviousSchema(currentSchema);
-        // Update schema state – FormRenderer auto re-renders on this change
+
+        // Update state
         setCurrentSchema(response.schema);
+        setCurrentUiSchema(response.uiSchema || {});
+
         // Reset form data for new schema
         setFormData({});
 
@@ -63,7 +67,7 @@ const App: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  }, [conversationId, currentSchema]);
+  }, [conversationId, currentSchema, currentUiSchema]);
 
   return (
     <div className="app-container">
@@ -76,6 +80,7 @@ const App: React.FC = () => {
       />
       <FormRenderer
         schema={currentSchema}
+        uiSchema={currentUiSchema}
         previousSchema={previousSchema}
         isLoading={isLoading}
         formData={formData}
