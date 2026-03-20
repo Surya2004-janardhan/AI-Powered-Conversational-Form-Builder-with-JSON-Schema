@@ -72,7 +72,7 @@ export async function callLLM(
   validationError: string | null = null
 ): Promise<LlmResponse> {
   const model = genAI.getGenerativeModel({
-    model: "gemini-2.5-flash",
+    model: "gemini-2.0-flash-exp",
     tools: [formTool as any]
   });
 
