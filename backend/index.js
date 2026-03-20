@@ -62,6 +62,15 @@ app.post('/api/form/generate', async (req, res) => {
 
       const llmResponse = await callLLM(prompt, previousSchemaCtx, validationError);
       
+      // Handle LLM-driven clarification
+      if (llmResponse.status === CLARIFICATION_NEEDED_STATUS) {
+        return res.status(200).json({
+          status: CLARIFICATION_NEEDED_STATUS,
+          conversationId: currentConversationId,
+          questions: llmResponse.questions || ["Could you please provide more details about the form fields?"]
+        });
+      }
+
       // Basic structure check
       if (!llmResponse.formId || typeof llmResponse.version !== 'number' || !llmResponse.schema) {
          validationError = "Missing required wrapper fields: formId, version, or schema.";

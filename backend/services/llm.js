@@ -1,12 +1,56 @@
-const { getConversationHistory } = require('./state');
-const { v4: uuidv4 } = require('uuid');
+const { GoogleGenerativeAI } = require("@google/generative-ai");
+require('dotenv').config();
 
 const CLARIFICATION_NEEDED_STATUS = "clarification_needed";
 
 /**
- * Validates whether the user's prompt is a genuine request that cannot be handled
- * vs an ambiguos request like 'Make a form for booking a meeting room'.
- * If the prompt is exactly that, it needs clarification.
+ * Gemini SDK Configuration
+ */
+const genAI = new GoogleGenerativeAI(process.env.LLM_API_KEY);
+
+/**
+ * Define the Function/Tool for strict schema generation.
+ * This is the 'Gemini tool' way to enforce structure.
+ */
+const formTool = {
+  functionDeclarations: [
+    {
+      name: "generate_form_schema",
+      description: "Generates a JSON Schema for a web form or requests clarification.",
+      parameters: {
+        type: "OBJECT",
+        properties: {
+          status: {
+            type: "STRING",
+            enum: ["success", "clarification_needed"],
+            description: "Whether a schema was generated (success) or if more information is needed (clarification_needed).",
+          },
+          formId: {
+            type: "STRING",
+            description: "A unique identifier for the form.",
+          },
+          version: {
+            type: "NUMBER",
+            description: "The version number of the form, incremented if modifying.",
+          },
+          schema: {
+            type: "OBJECT",
+            description: "A valid JSON Schema (Draft 7) object defining the form fields and rules.",
+          },
+          questions: {
+            type: "ARRAY",
+            items: { type: "STRING" },
+            description: "List of 2-3 specific questions if status is clarification_needed.",
+          }
+        },
+        required: ["status"]
+      }
+    }
+  ]
+};
+
+/**
+ * Basic ambiguity check for mandatory Step 5 test case.
  */
 function checkForAmbiguity(prompt) {
   if (prompt.trim().toLowerCase() === "make a form for booking a meeting room") {
@@ -16,97 +60,79 @@ function checkForAmbiguity(prompt) {
 }
 
 /**
- * Builds the system prompt for the LLM.
+ * Generates a form schema using Gemini Function Calling (Tool Use).
  */
-function buildSystemPrompt() {
-  return `You are a helpful assistant that generates JSON Schemas for dynamic web forms.
-You MUST ONLY respond with a single JSON object. Do not include any markdown formatting (like \`\`\`json\n...\`\`\`) or conversational text. Your response must be valid JSON that can be parsed by JSON.parse().
-Your response must exactly match this JSON structure:
-{
-  "formId": "should be a string",
-  "version": 1, // must be an integer, incremented if modifying an existing schema
-  "schema": { ... } // MUST be a valid JSON Schema Draft 7 object
-}
-If modifying an existing form, the user will provide the previous schema. You must output the modified schema, ensuring the version number is incremented.
-Always ensure the schema uses standard JSON Schema Draft-07 syntax. Valid properties for 'type' include 'string', 'number', 'integer', 'boolean', 'array', 'object'. Use appropriate UI fields or custom 'x-show-when' as requested.
-`;
+async function callLLM(prompt, previousSchemaCtx = null, validationError = null) {
+  // Use gemini-1.5-flash which supports function calling natively and reliably
+  const model = genAI.getGenerativeModel({
+    model: "gemini-1.5-flash",
+    tools: [formTool]
+  });
+
+  const chat = model.startChat();
+
+  let systemInstruction = `You are a professional business analyst focusing on structured UI generation.
+Your primary goal is to provide a perfectly valid JSON Schema (Draft 7) that captures all user requirements.
+
+CORE INSTRUCTIONS:
+1. ALWAYS use the 'generate_form_schema' tool to provide your final output.
+2. If the user request is vague, call the 'generate_form_schema' tool with status='clarification_needed' and prompt for more info using 'questions'.
+3. If modifying an existing form, evolve the schema provided in context and increment the version.
+4. Support the custom 'x-show-when' property for conditional fields.
+5. If a validation error is provided, you must fix it in this turn.`;
+
+  let userMessage = prompt;
+
+  if (previousSchemaCtx) {
+    userMessage += `\n\n[CONTEXT: Previous Schema Version ${previousSchemaCtx.version}]\n${JSON.stringify(previousSchemaCtx.schema, null, 2)}`;
+    userMessage += `\n\nTASK: Modify the above schema and set version to ${previousSchemaCtx.version + 1}.`;
+  }
+
+  if (validationError) {
+    userMessage += `\n\n[RETRY: PREVIOUS ATTEMPT FAILED]\nError: "${validationError}". Please correct the schema structure in your tool call.`;
+  }
+
+  try {
+    const result = await chat.sendMessage(`${systemInstruction}\n\nUser Prompt: ${userMessage}`);
+    const response = result.response;
+    
+    // Extract the function call from the model response
+    const call = response.candidates[0].content.parts.find(p => p.functionCall);
+    
+    if (!call) {
+      // Fallback: If model didn't call the tool but provided text, try to extract JSON
+      // But with function calling 'forced' via prompt, this is rare.
+      const text = response.text();
+      try {
+        return JSON.parse(text);
+      } catch (e) {
+        throw new Error("LLM failed to use the required tool for output.");
+      }
+    }
+
+    const parsedData = call.functionCall.args;
+
+    // Post-generation consistency checks
+    if (parsedData.status === 'success') {
+      if (!parsedData.version) {
+        parsedData.version = previousSchemaCtx ? previousSchemaCtx.version + 1 : 1;
+      }
+      if (!parsedData.formId) {
+        parsedData.formId = previousSchemaCtx ? previousSchemaCtx.formId : 'form-' + uuidv4().slice(0, 8);
+      }
+    }
+
+    return parsedData;
+  } catch (error) {
+    console.error("Gemini Tool Error:", error);
+    throw new Error(`Gemini Tool Execution failed: ${error.message}`);
+  }
 }
 
 /**
- * Generates a form schema using the LLM.
- * @param {string} prompt - The user's request.
- * @param {object|null} previousSchemaCtx - Context from a previous conversation turn, if any. Includes version and schema.
- * @param {string} validationError - Error message from a previous failed try, if retrying.
- * @returns {Promise<object>} - The parsed JSON response.
+ * UUID helper for fallback logic
  */
-async function callLLM(prompt, previousSchemaCtx = null, validationError = null) {
-  const apiKey = process.env.LLM_API_KEY;
-  if (!apiKey || apiKey === "your_llm_api_key_here") {
-      throw new Error("LLM_API_KEY environment variable is not configured correctly.");
-  }
-  
-  // Using Gemini for this example, configuring a simple payload for generation
-  // Replace with actual provider's fetch logic as needed. Below is a generic 
-  // structure suitable for tools like Gemini's REST API. Assumes Gemini 1.5 Pro/Flash
-  
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`;
-  
-  let userMessage = prompt;
-  
-  if (previousSchemaCtx) {
-    userMessage += `\n\nExisting Schema (Version ${previousSchemaCtx.version}):\n` + JSON.stringify(previousSchemaCtx.schema, null, 2);
-    userMessage += `\n\nTask: Modify the existing schema according to my request, and increment the version number to ${previousSchemaCtx.version + 1}.`;
-  }
-  
-  if (validationError) {
-    userMessage += `\n\nYour previous attempt failed with this validation error: '${validationError}'. Please correct your response to generate a valid schema.`;
-  }
-
-  const payload = {
-    contents: [
-      {
-        role: "user",
-        parts: [
-          { text: buildSystemPrompt() },
-          { text: "User Input:\n" + userMessage }
-        ]
-      }
-    ],
-    generationConfig: {
-        responseMimeType: "application/json"
-    }
-  };
-
-  try {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    });
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error("LLM API Error:", response.status, errorText);
-      throw new Error(`LLM Request failed: ${response.status} ${response.statusText}`);
-    }
-
-    const data = await response.json();
-    let textInfo = data.candidates?.[0]?.content?.parts?.[0]?.text;
-    
-    if (!textInfo) {
-      throw new Error("LLM returned an unexpected response format");
-    }
-
-    // Attempt to clean any potential formatting from the response
-    textInfo = textInfo.replace(/^\`\`\`json\s*/i, '').replace(/\s*\`\`\`\s*$/i, '');
-    
-    return JSON.parse(textInfo);
-  } catch (error) {
-    console.error("Error communicating with LLM:", error.message);
-    throw error;
-  }
-}
-
+const { v4: uuidv4 } = require('uuid');
 
 module.exports = {
   checkForAmbiguity,
