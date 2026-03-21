@@ -27,9 +27,9 @@ LLM_API_KEY="your_api_key_here"
 ```
 
 ### 2. Launch the Application
-Run the following command from the project root:
+Run the following command from the **project root directory** (where the `docker-compose.yml` file is located):
 ```bash
-docker-compose up --build
+docker compose up --build
 ```
 
 The application will be available at:
