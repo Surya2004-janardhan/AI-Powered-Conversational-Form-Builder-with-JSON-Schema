@@ -37,7 +37,7 @@ The project is fully containerized for a seamless experience:
 ```bash
 docker-compose up --build
 ```
-*Note: Ensure your `.env` in the backend directory is configured with your `LLM_API_KEY`.*
+*Note: Ensure your `.env` in the backend directory is configured with your `GEMINI_API_KEY`.*
 
 ### Manual Setup (Development)
 
@@ -45,7 +45,7 @@ docker-compose up --build
     ```bash
     cd backend
     npm install
-    # Update LLM_API_KEY in .env
+    # Update GEMINI_API_KEY in .env
     npm run dev  # Starts with tsx watch
     ```
 
@@ -61,7 +61,7 @@ docker-compose up --build
 | Variable | Description | Default |
 | :--- | :--- | :--- |
 | `API_PORT` | Port for the Express server | `8080` |
-| `LLM_API_KEY` | Google Gemini API Key | Required |
+| `GEMINI_API_KEY` | Google Gemini API Key | Required |
 
 ## ✅ Verification
 You can verify the core functionality via the following steps:

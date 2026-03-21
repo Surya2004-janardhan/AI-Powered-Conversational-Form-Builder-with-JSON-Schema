@@ -10,7 +10,7 @@ export const CLARIFICATION_NEEDED_STATUS = "clarification_needed";
 /**
  * Gemini SDK Configuration
  */
-const apiKey = process.env.LLM_API_KEY || "";
+const apiKey = process.env.GEMINI_API_KEY || "";
 const genAI = new GoogleGenerativeAI(apiKey);
 
 /**
