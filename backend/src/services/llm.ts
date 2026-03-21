@@ -76,8 +76,8 @@ export async function callLLM(
   validationError: string | null = null
 ): Promise<LlmResponse> {
   const model = genAI.getGenerativeModel({
-    // we use 2.5-flash strictly to avoid errors 
-    model: "gemini-2.5-flash",
+    // we use 1.5-flash strictly to avoid errors 
+    model: "gemini-1.5-flash",
     tools: [formTool as any]
   });
 
