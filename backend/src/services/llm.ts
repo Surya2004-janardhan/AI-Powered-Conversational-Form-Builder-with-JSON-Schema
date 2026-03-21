@@ -1,17 +1,10 @@
 import { GoogleGenerativeAI, SchemaType } from "@google/generative-ai";
 import { v4 as uuidv4 } from 'uuid';
-import dotenv from 'dotenv';
 import type { FormSchemaContext, LlmResponse } from '../types.js';
 
-dotenv.config();
+// dotenv.config() is now handled by 'dotenv/config' import in index.ts
 
 export const CLARIFICATION_NEEDED_STATUS = "clarification_needed";
-
-/**
- * Gemini SDK Configuration
- */
-const apiKey = process.env.GEMINI_API_KEY || "";
-const genAI = new GoogleGenerativeAI(apiKey);
 
 /**
  * Define the Function/Tool for strict schema generation.
@@ -38,12 +31,12 @@ const formTool = {
             description: "The version number of the form, incremented if modifying.",
           },
           schema: {
-            type: SchemaType.OBJECT,
-            description: "A valid JSON Schema (Draft 7) object. CRITICAL: Every property in 'schema.properties' MUST have a 'title' string (e.g., \"Full Name\") which acts as the visible label. Without a 'title', the form will have no labels.",
+            type: SchemaType.STRING,
+            description: "A valid JSON Schema (Draft 7) string. CRITICAL: Provide the ENIRE schema as a stringified JSON object. Every property in 'properties' MUST have a 'title' string.",
           },
           uiSchema: {
-            type: SchemaType.OBJECT,
-            description: "An RJSF UI Schema object. CRITICAL: Use \"ui:placeholder\" for each property to provide example text inside the input.",
+            type: SchemaType.STRING,
+            description: "An RJSF UI Schema as a stringified JSON object. Use \"ui:placeholder\" for inputs.",
           },
           questions: {
             type: SchemaType.ARRAY,
@@ -56,6 +49,32 @@ const formTool = {
     }
   ]
 };
+
+/**
+ * Lazy-load the Gemini Generative Model to ensure process.env.GEMINI_API_KEY
+ * is fully populated by 'dotenv' before initialization (solving ESM hoisting).
+ */
+function getGenModel() {
+  let apiKey = (process.env.GEMINI_API_KEY || "").trim();
+  apiKey = apiKey.replace(/^["']|["']$/g, ""); // Remove optional quotes
+
+  if (!apiKey) {
+    console.error("❌ ERROR: GEMINI_API_KEY is missing from process.env! Check your .env file.");
+    throw new Error("GEMINI_API_KEY is missing. Check backend/.env");
+  }
+
+  const start = apiKey.substring(0, 4);
+  const end = apiKey.substring(apiKey.length - 4);
+  console.log(`✅ GEMINI_API_KEY loaded: [${start}...${end}] (Length: ${apiKey.length})`);
+
+  const genAI = new GoogleGenerativeAI(apiKey);
+
+  return genAI.getGenerativeModel({
+    // use only this model below fix strict rule /admin
+    model: "gemini-3-flash-preview",
+    tools: [formTool as any]
+  });
+}
 
 /**
  * Basic ambiguity check for mandatory Step 5 test case.
@@ -75,20 +94,32 @@ export async function callLLM(
   previousSchemaCtx: FormSchemaContext | null = null,
   validationError: string | null = null
 ): Promise<LlmResponse> {
-  const model = genAI.getGenerativeModel({
-    // we use 1.5-flash strictly to avoid errors 
-    model: "gemini-1.5-flash",
-    tools: [formTool as any]
-  });
-
+  const model = getGenModel();
+  console.log(`🤖 Sending prompt to Gemini: "${prompt.substring(0, 60)}${prompt.length > 60 ? '...' : ''}"`);
   const chat = model.startChat();
 
   const systemInstruction = `You are a professional business analyst focusing on structured UI generation.
 Your primary goal is to provide a perfectly valid JSON Schema (Draft 7) AND a corresponding RJSF UI Schema.
 
-CRITICAL UI REQUIREMENTS:
-1. Every property in the 'schema.properties' MUST have a 'title' property. This 'title' is the EXACT label displayed to the user (e.g., { "email": { "type": "string", "title": "Email Address" } }).
-2. For EVERY field, specify a placeholder in the 'uiSchema' using "ui:placeholder" (e.g., { "email": { "ui:placeholder": "name@example.com" } }).
+EXAMPLE STRUCTURE:
+{
+  "status": "success",
+  "schema": {
+    "type": "object",
+    "properties": {
+      "username": { "type": "string", "title": "Username" }
+    },
+    "required": ["username"]
+  },
+  "uiSchema": {
+    "username": { "ui:placeholder": "Enter your name" }
+  }
+}
+
+CRITICAL JSON SCHEMA RULES:
+1. Provide the 'schema' and 'uiSchema' AS STRINGS (stringified JSON). This ensures the complex structure is preserved perfectly.
+2. Every property in the 'schema.properties' MUST have a 'title' property. This 'title' is the EXACT label displayed to the user.
+3. Every field MUST have a placeholder in the 'uiSchema' using "ui:placeholder".
 
 CORE INSTRUCTIONS:
 1. ALWAYS use the 'generate_form_schema' tool for output.
@@ -114,13 +145,16 @@ CORE INSTRUCTIONS:
     // Extract the function call from the model response
     const candidates = response.candidates;
     if (!candidates || candidates.length === 0) {
+      console.error("❌ Gemini returned NO candidates.");
       throw new Error("Gemini returned no candidates.");
     }
 
+    console.log(`📡 Gemini response received (${candidates.length} candidates)`);
     const parts = candidates[0].content.parts;
     const call = parts.find(p => p.functionCall);
 
     if (!call || !call.functionCall) {
+      console.warn("⚠️  Gemini did NOT use the expected tool. Raw text:", response.text());
       const text = response.text();
       try {
         return JSON.parse(text);
@@ -129,7 +163,30 @@ CORE INSTRUCTIONS:
       }
     }
 
-    const parsedData = call.functionCall.args as unknown as LlmResponse;
+    const rawArgs = call.functionCall.args as any;
+    const parsedData: LlmResponse = {
+      status: rawArgs.status as 'success' | 'clarification_needed',
+      formId: rawArgs.formId,
+      version: rawArgs.version,
+      questions: rawArgs.questions
+    };
+
+    if (parsedData.status === 'success') {
+      try {
+        parsedData.schema = typeof rawArgs.schema === 'string' ? JSON.parse(rawArgs.schema) : rawArgs.schema;
+        parsedData.uiSchema = typeof rawArgs.uiSchema === 'string' ? JSON.parse(rawArgs.uiSchema) : rawArgs.uiSchema;
+      } catch (e) {
+        console.error("❌ Failed to parse stringified schema/uiSchema:", e);
+        throw new Error("LLM returned invalid JSON for schema/uiSchema strings.");
+      }
+    }
+
+    console.log(`✅ Tool Call Detected: ${call.functionCall.name} (Status: ${parsedData.status})`);
+    
+    if (parsedData.status === 'success' && parsedData.schema) {
+      console.log("🛠️  Generated Schema Sample (keys):", Object.keys(parsedData.schema.properties || {}));
+      console.log("📄 Full Schema Structure:", JSON.stringify(parsedData.schema, null, 2));
+    }
 
     if (parsedData.status === 'success') {
       if (!parsedData.version) {

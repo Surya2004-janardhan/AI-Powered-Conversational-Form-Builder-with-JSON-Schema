@@ -10,7 +10,7 @@ The application follows a standard modern full-stack architecture, fully contain
 - **Custom Extensions**: Implements `x-show-when` via a custom `FieldTemplate` in RJSF, enabling conditional visibility based on other field values.
 - **Schema Diffing**: Performs shallow object comparison to highlight added, removed, or modified fields between versions.
 
-### 2. Backend (Node.js + TypeScript)
+### 2. Backend (Node.js + TypeScript)`
 - **API Engine**: Express.js server providing RESTful endpoints.
 - **AI Service**: Integrates with Google Gemini (via `@google/generative-ai`) using **Function Calling (Tools)** to ensure structured JSON output.
 - **Validation Layer**: Uses `Ajv` to strictly validate every LLM-generated schema against the JSON Schema Draft 7 meta-schema before returning it to the client.

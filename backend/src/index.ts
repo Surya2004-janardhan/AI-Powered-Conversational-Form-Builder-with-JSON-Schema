@@ -1,14 +1,13 @@
+import dotenv from 'dotenv';
+dotenv.config({ override: true });
 import express, { type Request, type Response } from 'express';
 import cors from 'cors';
-import dotenv from 'dotenv';
 import { v4 as uuidv4 } from 'uuid';
 
 import { checkForAmbiguity, callLLM, CLARIFICATION_NEEDED_STATUS } from './services/llm.js';
 import { validateDraft7Schema } from './utils/validator.js';
 import { getConversationHistory, updateConversationHistory } from './utils/state.js';
 import type { Message, FormSchemaContext } from './types.js';
-
-dotenv.config();
 
 const app = express();
 const PORT = process.env.API_PORT || 8080;
@@ -57,17 +56,13 @@ app.post('/api/form/generate', async (req: Request, res: Response) => {
   while (attempts < maxAttempts) {
     try {
       attempts++;
-
-      // Simulate failure for automated tests if requested
-      if (mockFailureCount >= attempts) {
-        validationError = "Simulated mock failure";
-        continue;
-      }
+      console.log(`📡 LLM Attempt ${attempts}/${maxAttempts} for prompt: "${prompt}"`);
 
       const llmResponse = await callLLM(prompt, previousSchemaCtx, validationError);
 
       // Handle LLM-driven clarification
       if (llmResponse.status === CLARIFICATION_NEEDED_STATUS) {
+        console.log("ℹ️  LLM requested clarification.");
         return res.status(200).json({
           status: CLARIFICATION_NEEDED_STATUS,
           conversationId: currentConversationId,
@@ -77,29 +72,34 @@ app.post('/api/form/generate', async (req: Request, res: Response) => {
 
       // Basic structure check
       if (!llmResponse.formId || typeof llmResponse.version !== 'number' || !llmResponse.schema) {
+        console.warn("⚠️  LLM response missing required fields (formId, version, or schema).");
         validationError = "Missing required wrapper fields: formId, version, or schema.";
         continue;
       }
 
       // Draft 7 Schema validation
+      console.log("🔍 Validating generated JSON Schema...");
       const validationResult = validateDraft7Schema(llmResponse.schema);
       if (!validationResult.isValid) {
+        console.error("❌ Schema validation failed:", validationResult.errors);
         validationError = `Schema validation failed: ${JSON.stringify(validationResult.errors)}`;
         continue;
       }
 
       // Success!
+      console.log("✨ LLM successfully generated a valid schema.");
       successfulSchema = llmResponse;
       break;
 
     } catch (error: any) {
-      console.error(`Attempt ${attempts} failed:`, error.message);
+      console.error(`❌ Attempt ${attempts} failed with error:`, error.message);
       validationError = error.message;
     }
   }
 
   // 4. Handle Final Result
   if (!successfulSchema) {
+    console.error("💀 ALL ATTEMPTS FAILED. Last error:", validationError);
     return res.status(500).json({
       error: "Failed to generate valid schema after multiple attempts."
     });
