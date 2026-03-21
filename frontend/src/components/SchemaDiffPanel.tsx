@@ -53,7 +53,7 @@ const SchemaDiffPanel: React.FC<SchemaDiffPanelProps> = ({ previousSchema, curre
 
   if (diffs.length === 0) {
     return (
-      <div className="diff-panel" data-testid="diff-panel">
+      <div className="diff-panel" data-testid="schema-diff-panel">
         <p className="diff-no-changes">No structural field changes detected.</p>
       </div>
     );
@@ -64,7 +64,7 @@ const SchemaDiffPanel: React.FC<SchemaDiffPanelProps> = ({ previousSchema, curre
   const modified = diffs.filter(d => d.type === 'modified');
 
   return (
-    <div className="diff-panel" data-testid="diff-panel">
+    <div className="diff-panel" data-testid="schema-diff-panel">
       <div className="diff-summary">
         {added.length > 0 && (
           <span className="diff-badge diff-badge-added">
